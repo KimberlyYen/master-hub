@@ -651,7 +651,7 @@ export default function ApplicationsPage() {
         {/* Header */}
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-zinc-800">研究所在職專班申請追蹤</h1>
+            <h1 className="text-2xl font-bold text-zinc-800">研究所在職專班申請追蹤.</h1>
           </div>
         </div>
 
