@@ -172,3 +172,53 @@ describe("ReminderSync：只同步有勾選的學校，勾選變動後立刻同�
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("ReminderSettings：通知測試按鈕", () => {
+  const testCalls = () => fetchMock.mock.calls.filter(([url]) => url === "/api/notify/test");
+
+  it("按下後只要求測 Telegram，成功時顯示提示", async () => {
+    renderCard();
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/notify/test") return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      if (init?.method === "POST") return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      return { ok: true, status: 200, json: async () => overview };
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "通知測試" }));
+
+    expect(await screen.findByText(/測試訊息已傳送/)).toBeInTheDocument();
+    expect(testCalls()).toHaveLength(1);
+    expect(JSON.parse(testCalls()[0][1].body)).toEqual({ only: "telegram" });
+  });
+
+  it("失敗時顯示伺服器回的錯誤原因", async () => {
+    renderCard();
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === "/api/notify/test")
+        return { ok: false, status: 502, json: async () => ({ ok: false, error: "Telegram: 401 Unauthorized" }) };
+      return { ok: true, status: 200, json: async () => overview };
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "通知測試" }));
+
+    expect(await screen.findByText("Telegram: 401 Unauthorized")).toBeInTheDocument();
+  });
+
+  it("提醒資料讀取失敗時，通知測試仍可按", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === "/api/reminders") return { ok: false, status: 503, json: async () => ({ error: "需要 Supabase" }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    renderCard();
+
+    expect(await screen.findByText("需要 Supabase")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "通知測試" })).toBeEnabled();
+  });
+
+  it("訪客看不到按鈕", async () => {
+    renderCard(false);
+    await act(async () => {});
+
+    expect(screen.queryByRole("button", { name: "通知測試" })).not.toBeInTheDocument();
+  });
+});

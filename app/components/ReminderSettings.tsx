@@ -72,6 +72,8 @@ export default function ReminderSettings() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const aliveRef = useRef(true);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -135,6 +137,26 @@ export default function ReminderSettings() {
     }
   }
 
+  // 只傳一句固定的測試訊息，用來確認 Telegram 連線；不依賴學校資料，也不受提醒同步狀態影響
+  async function testNotify() {
+    setTesting(true);
+    setTestMsg(null);
+    try {
+      const res = await fetch("/api/notify/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ only: "telegram" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) setTestMsg({ ok: true, text: "測試訊息已傳送，請到 Telegram 確認有沒有收到" });
+      else setTestMsg({ ok: false, text: json.error ?? "測試失敗" });
+    } catch {
+      setTestMsg({ ok: false, text: "測試失敗，請稍後再試" });
+    } finally {
+      setTesting(false);
+    }
+  }
+
   return (
     <div className="rounded-xl border border-zinc-200 bg-white p-5 space-y-4">
       <div>
@@ -150,6 +172,20 @@ export default function ReminderSettings() {
         <p className="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-700">
           請用 Google 帳號登入才能使用。訪客資料只存在本機瀏覽器，伺服器看不到，也不會發提醒。
         </p>
+      )}
+
+      {isLoggedIn && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void testNotify()}
+            disabled={testing}
+            className="rounded-lg px-4 py-2 text-sm border border-zinc-200 text-zinc-600 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            {testing ? "測試中..." : "通知測試"}
+          </button>
+          {testMsg && <p className={`text-xs ${testMsg.ok ? "text-green-600" : "text-red-600"}`}>{testMsg.text}</p>}
+        </div>
       )}
 
       {isLoggedIn && error && (
