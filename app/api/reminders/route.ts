@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { buildDigest, formatDue } from "../../lib/deadlines";
 import { syncSnapshot } from "../../lib/reminderRunner";
 import { getReminderStore, ReminderStorageError } from "../../lib/reminderStore";
-import { readNotifyConfig } from "../config/notify/route";
+import { readReminderTelegram } from "../../lib/reminderTelegram";
 
 // 只有登入的 Google 帳號可以同步與查看提醒。
 // 訪客資料只存在本機瀏覽器，而且任何人都能成為訪客，若允許訪客寫入，
@@ -22,9 +22,8 @@ function storageError(e: unknown) {
   return NextResponse.json({ error: "提醒資料處理失敗" }, { status: 500 });
 }
 
-async function telegramConfigured(): Promise<boolean> {
-  const c = await readNotifyConfig();
-  return !!(c.telegramToken && c.telegramChatId);
+function telegramConfigured(): boolean {
+  return readReminderTelegram() !== null;
 }
 
 // GET：目前同步到伺服器的提醒排程
@@ -46,7 +45,7 @@ export async function GET() {
     }));
 
     return NextResponse.json({
-      telegram: await telegramConfigured(),
+      telegram: telegramConfigured(),
       updatedAt: snap?.updatedAt ?? null,
       total: entries.length,
       upcoming,

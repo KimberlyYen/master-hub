@@ -3,8 +3,6 @@ import nodemailer from "nodemailer";
 import { readNotifyConfig } from "../../config/notify/route";
 
 type TestBody = {
-  /** 指定只測 Telegram；沒帶就照設定好的管道全部測 */
-  only?: "telegram";
   telegramToken?: string;
   telegramChatId?: string;
   emailTo?: string;
@@ -73,7 +71,7 @@ export async function POST(req: NextRequest) {
   const config = await resolveConfig(body);
 
   const hasTelegram = !!(config.telegramToken && config.telegramChatId);
-  const hasEmail = body.only !== "telegram" && !!(config.emailTo && config.emailFrom && config.emailPassword);
+  const hasEmail = !!(config.emailTo && config.emailFrom && config.emailPassword);
 
   if (!hasTelegram && !hasEmail) {
     return NextResponse.json(

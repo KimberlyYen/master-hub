@@ -137,16 +137,12 @@ export default function ReminderSettings() {
     }
   }
 
-  // 只傳一句固定的測試訊息，用來確認 Telegram 連線；不依賴學校資料，也不受提醒同步狀態影響
+  // 只傳一句固定的測試訊息到「提醒專用」的機器人，用來確認連線；不依賴學校資料，也不受提醒同步狀態影響
   async function testNotify() {
     setTesting(true);
     setTestMsg(null);
     try {
-      const res = await fetch("/api/notify/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ only: "telegram" }),
-      });
+      const res = await fetch("/api/reminders/test", { method: "POST" });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.ok) setTestMsg({ ok: true, text: "測試訊息已傳送，請到 Telegram 確認有沒有收到" });
       else setTestMsg({ ok: false, text: json.error ?? "測試失敗" });
@@ -241,7 +237,7 @@ export default function ReminderSettings() {
         <div className="space-y-3">
           {!data.telegram && (
             <p className="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-700">
-              尚未設定 Telegram，請先在上方「通知設定」填寫並測試。
+              尚未設定提醒用的 Telegram 機器人（REMINDER_TELEGRAM_TOKEN、REMINDER_TELEGRAM_CHAT_ID）。這個機器人與上方「通知設定」的爬蟲報告機器人分開。
             </p>
           )}
           <p className="text-xs text-zinc-500">

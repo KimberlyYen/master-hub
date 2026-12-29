@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { runReminders } from "../../../lib/reminderRunner";
 import { getReminderStore, ReminderStorageError } from "../../../lib/reminderStore";
 import { sendTelegramMessage } from "../../../lib/telegram";
-import { readNotifyConfig } from "../../config/notify/route";
+import { readReminderTelegram, REMINDER_TELEGRAM_MISSING } from "../../../lib/reminderTelegram";
 
 // POST：立即把「我的」提醒彙整傳到 Telegram（和每天的排程用同一套規則）
 export async function POST() {
@@ -13,16 +13,13 @@ export async function POST() {
     return NextResponse.json({ error: "登入 Google 帳號後才能使用 Telegram 日期提醒。" }, { status: 403 });
   }
 
-  const config = await readNotifyConfig();
-  if (!config.telegramToken || !config.telegramChatId) {
-    return NextResponse.json({ error: "尚未設定 Telegram，請先在上方「通知設定」填寫並測試。" }, { status: 400 });
-  }
-  const { telegramToken, telegramChatId } = config;
+  const telegram = readReminderTelegram();
+  if (!telegram) return NextResponse.json({ error: REMINDER_TELEGRAM_MISSING }, { status: 400 });
 
   try {
     const results = await runReminders({
       store: getReminderStore(),
-      send: (message) => sendTelegramMessage(telegramToken, telegramChatId, message),
+      send: (message) => sendTelegramMessage(telegram.token, telegram.chatId, message),
       now: new Date(),
       userKey,
     });

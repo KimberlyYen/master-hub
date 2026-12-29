@@ -174,12 +174,12 @@ describe("ReminderSync：只同步有勾選的學校，勾選變動後立刻同�
 });
 
 describe("ReminderSettings：通知測試按鈕", () => {
-  const testCalls = () => fetchMock.mock.calls.filter(([url]) => url === "/api/notify/test");
+  const testCalls = () => fetchMock.mock.calls.filter(([url]) => url === "/api/reminders/test");
 
-  it("按下後只要求測 Telegram，成功時顯示提示", async () => {
+  it("按下後呼叫提醒專用的測試 API，成功時顯示提示", async () => {
     renderCard();
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url === "/api/notify/test") return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      if (url === "/api/reminders/test") return { ok: true, status: 200, json: async () => ({ ok: true }) };
       if (init?.method === "POST") return { ok: true, status: 200, json: async () => ({ ok: true }) };
       return { ok: true, status: 200, json: async () => overview };
     });
@@ -188,13 +188,12 @@ describe("ReminderSettings：通知測試按鈕", () => {
 
     expect(await screen.findByText(/測試訊息已傳送/)).toBeInTheDocument();
     expect(testCalls()).toHaveLength(1);
-    expect(JSON.parse(testCalls()[0][1].body)).toEqual({ only: "telegram" });
   });
 
   it("失敗時顯示伺服器回的錯誤原因", async () => {
     renderCard();
     fetchMock.mockImplementation(async (url: string) => {
-      if (url === "/api/notify/test")
+      if (url === "/api/reminders/test")
         return { ok: false, status: 502, json: async () => ({ ok: false, error: "Telegram: 401 Unauthorized" }) };
       return { ok: true, status: 200, json: async () => overview };
     });

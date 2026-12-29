@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { runReminders } from "../../../lib/reminderRunner";
 import { getReminderStore, ReminderStorageError } from "../../../lib/reminderStore";
 import { sendTelegramMessage } from "../../../lib/telegram";
-import { readNotifyConfig } from "../../config/notify/route";
+import { readReminderTelegram } from "../../../lib/reminderTelegram";
 
 function secretMatches(header: string | null, secret: string): boolean {
   const expected = Buffer.from(`Bearer ${secret}`);
@@ -24,15 +24,15 @@ export async function GET(req: Request) {
   }
 
   const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
-  const config = await readNotifyConfig();
-  if (!dryRun && !(config.telegramToken && config.telegramChatId)) {
-    return NextResponse.json({ ok: false, error: "尚未設定 Telegram" }, { status: 400 });
+  const telegram = readReminderTelegram();
+  if (!dryRun && !telegram) {
+    return NextResponse.json({ ok: false, error: "尚未設定提醒用的 Telegram 機器人" }, { status: 400 });
   }
 
   try {
     const results = await runReminders({
       store: getReminderStore(),
-      send: (message) => sendTelegramMessage(config.telegramToken!, config.telegramChatId!, message),
+      send: (message) => sendTelegramMessage(telegram!.token, telegram!.chatId, message),
       now: new Date(),
       dryRun,
     });

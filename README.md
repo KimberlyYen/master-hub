@@ -105,6 +105,10 @@ SUPABASE_SERVICE_ROLE_KEY=
 TELEGRAM_TOKEN=
 TELEGRAM_CHAT_ID=
 
+# 報名日期提醒專用的 Telegram 機器人（與上面爬蟲報告的機器人分開，各用各的）
+REMINDER_TELEGRAM_TOKEN=
+REMINDER_TELEGRAM_CHAT_ID=
+
 # 通知 — Email（選用）
 EMAIL_TO=
 EMAIL_FROM=
@@ -137,7 +141,7 @@ CRON_SECRET=
 
 線上（Vercel）需要：
 
-1. 設定 Telegram（`TELEGRAM_TOKEN`、`TELEGRAM_CHAT_ID`），可在「追蹤設定」頁測試。
+1. 設定提醒專用的 Telegram 機器人（`REMINDER_TELEGRAM_TOKEN`、`REMINDER_TELEGRAM_CHAT_ID`），可按「報名日期提醒」卡片的「通知測試」確認。這個機器人與爬蟲報告用的 `TELEGRAM_TOKEN` 分開，沒設就不會發提醒，也不會退回用爬蟲的機器人。
 2. 設定 `CRON_SECRET`（任意隨機字串）。排程路徑不需登入，沒有這個密鑰會直接回 503。
 3. 設定 Supabase（`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`），並在 SQL Editor 建立資料表。Vercel 的檔案系統是唯讀暫存，存不住提醒資料：
 
