@@ -118,6 +118,38 @@ CRON_SECRET=
 
 未設定 Supabase 時，附件相關功能會停用，其餘功能仍可正常使用。
 
+### 報名日期提醒（Telegram）
+
+只要當年度的報名日期還沒到，每天早上 9 點（台灣時間）就會傳一則彙整到 Telegram，直到報名截止為止：
+
+- **尚未開始報名**：顯示距開始幾天，以及截止日。
+- **報名中**：顯示距截止幾天，越接近截止標示越醒目（7 天內黃、3 天內橘、當天紅）。
+- **今年尚未公告日期**：也會列入，並附上去年的報名日期當參考，提醒你留意公告。
+
+狀態改成「已報名」（含之後的審查中、錄取等）或「放棄」的學校，以及報名已截止的學校，不再列入。
+
+運作方式：登入後，瀏覽器每分鐘把「報名日期與申請狀態」同步到伺服器；`vercel.json` 設定的排程每天呼叫 `/api/reminders/cron` 彙整並發送。同步發生在你開啟網頁的時候，所以若很久沒開網頁就先改了狀態（例如已經報名），彙整訊息仍會用上次同步的狀態。**只有 Google 登入的帳號會同步與提醒，訪客資料只存在本機、不提醒。**
+
+線上（Vercel）需要：
+
+1. 設定 Telegram（`TELEGRAM_TOKEN`、`TELEGRAM_CHAT_ID`），可在「追蹤設定」頁測試。
+2. 設定 `CRON_SECRET`（任意隨機字串）。排程路徑不需登入，沒有這個密鑰會直接回 503。
+3. 設定 Supabase（`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`），並在 SQL Editor 建立資料表。Vercel 的檔案系統是唯讀暫存，存不住提醒資料：
+
+```sql
+create table if not exists reminder_snapshots (
+  user_key   text primary key,
+  items      jsonb not null default '[]',
+  updated_at timestamptz not null default now()
+);
+-- 只允許伺服器端（service role）存取，避免被瀏覽器直接讀寫
+alter table reminder_snapshots enable row level security;
+```
+
+本機開發不需要 Supabase，資料會存在 `data/reminders.json`。想先看會發什麼而不真的發送：`GET /api/reminders/cron?dryRun=1`（需帶 `Authorization: Bearer <CRON_SECRET>`）；也可以在「追蹤設定」頁按「立即傳送一次」。
+
+Vercel Hobby 方案的排程每天最多執行一次，且執行時間可能有數十分鐘的誤差，這個功能已按每天一次設計。
+
 ### Google OAuth 設定
 
 1. 前往 [Google Cloud Console](https://console.cloud.google.com/) → APIs & Services → Credentials

@@ -9,6 +9,7 @@ import {
   type ScrapeRun,
 } from "../lib/trackingStore";
 import type { ScrapeResult } from "../lib/scraper";
+import ReminderSettings from "../components/ReminderSettings";
 
 // ── Interval presets ──────────────────────────────────────────────────────────
 
@@ -716,6 +717,8 @@ export default function TrackingPage() {
 
         {/* Notification settings */}
         <NotifySettings />
+
+        <ReminderSettings />
 
         {/* Cron setup */}
         <CronSetup intervalDays={config.intervalDays} runHour={config.runHour} />

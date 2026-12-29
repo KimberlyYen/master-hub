@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import { useSchools } from "../lib/schoolStore";
 import type { School } from "../applications/data";
 import BrochureImageImport from "../components/BrochureImageImport";
+import BrochureUrlImport from "../components/BrochureUrlImport";
 import type { BrochureFormPatch } from "../lib/brochureParser";
 
 // ── Form types ────────────────────────────────────────────────────────────────
@@ -133,6 +134,7 @@ function formToSchool(f: FormState): Omit<School, "id"> {
 function applyBrochurePatch(form: FormState, patch: BrochureFormPatch): FormState {
   return {
     ...form,
+    ...(patch.website ? { website: patch.website } : {}),
     ...(patch.school ? { school: patch.school } : {}),
     ...(patch.department ? { department: patch.department } : {}),
     ...(patch.code ? { code: patch.code } : {}),
@@ -217,6 +219,9 @@ function SchoolForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <BrochureUrlImport
+        onApply={(patch) => setForm((prev) => applyBrochurePatch(prev, patch))}
+      />
       <BrochureImageImport
         onApply={(patch) => setForm((prev) => applyBrochurePatch(prev, patch))}
       />

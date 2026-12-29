@@ -7,6 +7,7 @@ import UserBadge from "./UserBadge";
 import LanguageSwitcher from "./LanguageSwitcher";
 import GoogleTranslateProvider from "./GoogleTranslateProvider";
 import { UserStorageProvider } from "./UserStorageProvider";
+import ReminderSync from "./ReminderSync";
 
 export default function AppShell({
   children,
@@ -36,6 +37,7 @@ export default function AppShell({
     <>
       <GoogleTranslateProvider />
       <UserStorageProvider session={session} isGuest={isGuest}>
+      <ReminderSync />
       <div className="flex min-h-screen w-full flex-1">
       <Sidebar session={session} isGuest={isGuest} />
       <div className="flex flex-1 flex-col min-w-0">
