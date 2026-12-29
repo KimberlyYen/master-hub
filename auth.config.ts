@@ -12,7 +12,12 @@ export const authConfig = {
       const isGuest = hasGuestCookie(cookies.get(GUEST_MODE_COOKIE)?.value);
       const pathname = nextUrl.pathname;
 
-      if (pathname.startsWith("/api/auth") || pathname.startsWith("/api/notify")) {
+      // /api/reminders/cron 由排程呼叫，沒有登入狀態，改由 CRON_SECRET 保護
+      if (
+        pathname.startsWith("/api/auth") ||
+        pathname.startsWith("/api/notify") ||
+        pathname === "/api/reminders/cron"
+      ) {
         return true;
       }
 
