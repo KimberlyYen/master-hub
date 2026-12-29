@@ -545,12 +545,14 @@ function ApplicationCard({
 
 // ── Main Page ────────────────────────────────────────────────────────────────
 
-type CategoryTab = "全部" | "資管" | "資工" | "設計" | "前三志願";
+type CategoryTab = "全部" | "資管" | "資工" | "數位" | "設計" | "前三志願";
 
-type DeptCategory = "資管" | "資工" | "設計";
+type DeptCategory = "資管" | "資工" | "數位" | "設計";
 
 function detectCategory(department: string): DeptCategory {
   if (department.includes("資訊管理") || department.includes("資管")) return "資管";
+  // 「數位媒體設計」這類同時含兩個關鍵字的系所歸「數位」
+  if (department.includes("數位")) return "數位";
   if (department.includes("設計")) return "設計";
   return "資工";
 }
@@ -595,6 +597,7 @@ export default function ApplicationsPage() {
   const visible = schools.filter((s) => !s.hidden);
   const imCount = visible.filter((s) => detectCategory(s.department) === "資管").length;
   const csCount = visible.filter((s) => detectCategory(s.department) === "資工").length;
+  const digitalCount = visible.filter((s) => detectCategory(s.department) === "數位").length;
   const designCount = visible.filter((s) => detectCategory(s.department) === "設計").length;
   const prefCount = preferences.filter(Boolean).length;
 
@@ -615,6 +618,7 @@ export default function ApplicationsPage() {
     { label: "全部", value: "全部", count: visible.length },
     { label: "資管", value: "資管", count: imCount },
     { label: "資工", value: "資工", count: csCount },
+    { label: "數位", value: "數位", count: digitalCount },
     { label: "設計", value: "設計", count: designCount },
     { label: "前三志願", value: "前三志願", count: prefCount },
   ];
@@ -636,6 +640,12 @@ export default function ApplicationsPage() {
       courses: ["演算法與資料結構", "軟體工程", "機器學習 / 深度學習", "資訊安全", "雲端運算", "物聯網（IoT）", "自然語言處理（NLP）"],
       suitable: ["軟體工程師想深化技術或轉研究", "有志 AI／資安領域發展者", "技術主管想取得學術背景者"],
       career: ["軟體架構師 / 技術主管", "AI / ML 工程師", "資安工程師", "研發工程師 / 研究員"],
+    },
+    數位: {
+      description: "數位相關研究所聚焦數位媒體、數位學習、數位內容與數位科技應用，結合資訊技術、內容設計與產業實務，培養能推動數位產品與服務的跨域人才。",
+      courses: ["數位媒體製作", "數位內容與互動設計", "數位學習與教學科技", "數位行銷", "資料視覺化", "新媒體與社群經營", "數位服務創新"],
+      suitable: ["數位媒體或內容產業從業者想進修", "想把資訊技術應用到內容、教學或行銷者", "推動企業數位轉型、需要跨域整合能力者"],
+      career: ["數位產品經理", "數位內容 / 媒體製作主管", "數位行銷與社群策略", "數位轉型顧問"],
     },
     設計: {
       description: "設計相關研究所涵蓋視覺傳達、工業設計、使用者體驗與數位媒體等方向，結合創意發想、設計方法與實務專題，培養能整合美感、技術與商業需求的設計人才。",
@@ -684,7 +694,7 @@ export default function ApplicationsPage() {
         </div>
 
         {/* Category intro card */}
-        {(categoryTab === "資管" || categoryTab === "資工" || categoryTab === "設計") && (() => {
+        {categoryTab !== "全部" && categoryTab !== "前三志願" && (() => {
           const info = CATEGORY_INFO[categoryTab];
           return (
             <div className="rounded-xl border border-zinc-200 bg-white px-5 py-4 space-y-3">
@@ -757,7 +767,7 @@ export default function ApplicationsPage() {
 
         {categoryTab === "前三志願" && prefCount === 0 && (
           <p className="text-sm text-zinc-500">
-            在「全部」、「資管」、「資工」或「設計」分頁的學校卡片上，從「志願」下拉選單設定前三志願。
+            在「全部」、「資管」、「資工」、「數位」或「設計」分頁的學校卡片上，從「志願」下拉選單設定前三志願。
           </p>
         )}
 
