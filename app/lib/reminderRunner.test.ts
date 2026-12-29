@@ -27,7 +27,7 @@ const school = (over = {}) => ({
 });
 
 describe("syncSnapshot", () => {
-  it("存下報名日期還沒到的學校（含待公告），已報名的不存", async () => {
+  it("存下有報名日期的學校；今年待公告的改用去年日期；完全沒日期的與已報名的不存", async () => {
     const snap = await syncSnapshot(
       store,
       "a@x.com",
@@ -35,11 +35,15 @@ describe("syncSnapshot", () => {
         school(),
         school({ id: "b", status: "已報名" }),
         school({ id: "c", registrationDeadline: "待公告", reference: "114/12/22–115/1/19" }),
+        school({ id: "d", registrationDeadline: "待公告" }),
       ],
       NOW
     );
 
-    expect(snap.items.map((i) => i.id)).toEqual(["cycu-im", "c"]);
+    expect(snap.items.map((i) => [i.id, i.source])).toEqual([
+      ["cycu-im", "current"],
+      ["c", "reference"],
+    ]);
     expect((await store.get("a@x.com"))?.items).toHaveLength(2);
   });
 
@@ -53,8 +57,13 @@ describe("syncSnapshot", () => {
 });
 
 describe("runReminders", () => {
-  it("有報名日期還沒到的學校就發一則彙整訊息", async () => {
-    await syncSnapshot(store, "a@x.com", [school(), school({ id: "c", registrationDeadline: "待公告" })], NOW);
+  it("未來半年內有報名的學校就發一則彙整訊息", async () => {
+    await syncSnapshot(
+      store,
+      "a@x.com",
+      [school(), school({ id: "c", registrationDeadline: "待公告", reference: "114/3/1–114/3/20" })],
+      NOW
+    );
     const sent: string[] = [];
 
     const r = await runReminders({ store, send: async (m) => void sent.push(m), now: NOW });
@@ -62,11 +71,11 @@ describe("runReminders", () => {
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ userKey: "a@x.com", count: 2, sent: true });
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain("報名中・7 天後截止");
-    expect(sent[0]).toContain("尚未公告日期");
+    expect(sent[0]).toContain("報名中・7 天後截止\n中原大學");
+    expect(sent[0]).toContain("開始報名（預估）");
   });
 
-  it("每天執行都會發（直到報名日期過了）", async () => {
+  it("每天執行都會發；報名截止後離下一次還很遠就不再發", async () => {
     await syncSnapshot(store, "a@x.com", [school()], NOW);
     const sent: string[] = [];
     const send = async (m: string) => void sent.push(m);
@@ -77,10 +86,11 @@ describe("runReminders", () => {
     const afterDeadline = await runReminders({ store, send, now: tw("2026-01-20T09:00:00") });
 
     expect(sent).toHaveLength(3);
-    expect(afterDeadline).toEqual([]);
+    expect(sent[2]).toContain("5 天後截止");
+    expect(afterDeadline).toEqual([]); // 下一次是 2026-12-22，超過半年
   });
 
-  it("沒有任何還沒到的學校就不發", async () => {
+  it("沒有需要提醒的學校（都已報名）就不發", async () => {
     await syncSnapshot(store, "a@x.com", [school({ status: "已報名" })], NOW);
     const send = jest.fn();
 

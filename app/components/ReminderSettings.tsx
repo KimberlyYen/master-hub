@@ -1,16 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { School } from "../applications/data";
+import {
+  getDisabledServerSnapshot,
+  getDisabledSnapshot,
+  parseDisabled,
+  setAllEnabled,
+  setSchoolEnabled,
+  subscribeDisabled,
+} from "../lib/reminderPrefs";
+import { HORIZON_LABEL } from "../lib/deadlines";
+import { useSchools } from "../lib/schoolStore";
 import { useUserStorage } from "./UserStorageProvider";
 
 type Entry = {
   title: string;
-  phase: "notStarted" | "open" | "unannounced";
+  phase: "notStarted" | "open";
   daysToStart?: number;
-  daysToEnd?: number;
+  daysToEnd: number;
   start: string | null;
+  /** 沒有公告截止日時為 null */
   end: string | null;
-  reference: string | null;
+  estimated: boolean;
 };
 
 type Overview = {
@@ -25,37 +37,84 @@ function countdown(days: number, suffix: string): string {
 }
 
 function describe(e: Entry): string {
-  if (e.phase === "unannounced") {
-    return e.reference ? `尚未公告（去年：${e.reference}）` : "今年的報名日期尚未公告";
-  }
+  const tag = e.estimated ? "（預估）" : "";
   if (e.phase === "notStarted") {
-    return `${countdown(e.daysToStart!, "開始報名")}，截止 ${e.end}`;
+    return `${countdown(e.daysToStart!, "開始報名")}${tag}，${e.end ? `截止 ${e.end}` : "截止日待公告"}`;
   }
-  return `報名中・${countdown(e.daysToEnd!, "截止")}（${e.end}）`;
+  if (!e.end) return `今天開始報名${tag}，截止日待公告`;
+  return `報名中・${countdown(e.daysToEnd, "截止")}${tag}（${e.end}）`;
+}
+
+async function fetchOverview(): Promise<{ data?: Overview; error?: string }> {
+  try {
+    const res = await fetch("/api/reminders");
+    const json = await res.json().catch(() => ({}));
+    return res.ok ? { data: json } : { error: json.error ?? "讀取提醒設定失敗" };
+  } catch {
+    return { error: "讀取提醒設定失敗" };
+  }
+}
+
+// 學校清單旁邊的小字：讓人看得出這間有沒有報名日期可以提醒
+function dateHint(s: School): string {
+  const parts = [
+    s.registrationStart ? `開始 ${s.registrationStart}` : null,
+    s.registrationDeadline ? `截止 ${s.registrationDeadline}` : null,
+  ].filter(Boolean);
+  if (parts.length) return parts.join("　");
+  return s.ref115?.registrationDeadline ? `去年 ${s.ref115.registrationDeadline}` : "尚無報名日期";
 }
 
 export default function ReminderSettings() {
   const { isLoggedIn } = useUserStorage();
+  const { schools, loaded } = useSchools();
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const aliveRef = useRef(true);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const disabledRaw = useSyncExternalStore(subscribeDisabled, getDisabledSnapshot, getDisabledServerSnapshot);
+  const disabled = useMemo(() => parseDisabled(disabledRaw), [disabledRaw]);
+  const listed = useMemo(() => schools.filter((s) => !s.hidden), [schools]);
+  const checkedCount = listed.filter((s) => !disabled.has(s.id)).length;
+
+  const apply = useCallback((r: { data?: Overview; error?: string }) => {
+    if (!aliveRef.current) return;
+    if (r.data) {
+      setData(r.data);
+      setError(null);
+    } else setError(r.error ?? "讀取提醒設定失敗");
+  }, []);
 
   useEffect(() => {
-    if (!isLoggedIn) return;
-    let alive = true;
-    fetch("/api/reminders")
-      .then(async (res) => {
-        const json = await res.json().catch(() => ({}));
-        if (!alive) return;
-        if (res.ok) setData(json);
-        else setError(json.error ?? "讀取提醒設定失敗");
-      })
-      .catch(() => alive && setError("讀取提醒設定失敗"));
+    aliveRef.current = true;
+    if (isLoggedIn) void fetchOverview().then(apply);
     return () => {
-      alive = false;
+      aliveRef.current = false;
+      clearTimeout(refreshTimer.current);
     };
-  }, [isLoggedIn]);
+  }, [isLoggedIn, apply]);
+
+  // 勾選後同步元件會馬上把新的清單送到伺服器，稍等一下再重新讀取，上方的提醒預覽才會跟著變
+  function refreshSoon() {
+    clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => void fetchOverview().then(apply), 1500);
+  }
+
+  function toggle(id: string, enabled: boolean) {
+    setSchoolEnabled(id, enabled);
+    refreshSoon();
+  }
+
+  function toggleAll(enabled: boolean) {
+    setAllEnabled(
+      listed.map((s) => s.id),
+      enabled
+    );
+    refreshSoon();
+  }
 
   async function checkNow() {
     setBusy(true);
@@ -67,7 +126,7 @@ export default function ReminderSettings() {
       else
         setMsg({
           ok: true,
-          text: json.sent > 0 ? `已傳送 ${json.sent} 項提醒到 Telegram` : "目前沒有報名日期還沒到的學校",
+          text: json.sent > 0 ? `已傳送 ${json.sent} 項提醒到 Telegram` : `未來${HORIZON_LABEL}內沒有需要提醒的學校`,
         });
     } catch {
       setMsg({ ok: false, text: "傳送失敗，請稍後再試" });
@@ -81,8 +140,9 @@ export default function ReminderSettings() {
       <div>
         <p className="text-sm font-semibold text-zinc-700">報名日期提醒（Telegram）</p>
         <p className="text-xs text-zinc-400 mt-0.5">
-          只要當年度的報名日期還沒到（包含今年尚未公告日期的學校），每天早上 9 點會傳一則彙整到 Telegram。
-          狀態改成「已報名」或之後、報名截止後的學校不再列入。
+          報名時間在未來{HORIZON_LABEL}內會發生的學校（已經在報名中的一律列入），每天早上 9 點會傳一則彙整到 Telegram。
+          已經過了的日期會依每年同一時間推算下一次，標示「預估」。狀態改成「已報名」或之後的學校不再列入。
+          只有下方勾選的學校會提醒。
         </p>
       </div>
 
@@ -96,6 +156,51 @@ export default function ReminderSettings() {
         <p className="rounded-lg bg-red-50 border border-red-100 px-3 py-2 text-xs text-red-600">{error}</p>
       )}
 
+      {isLoggedIn && loaded && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-zinc-600">
+              要提醒的學校
+              <span className="ml-2 font-normal text-zinc-400">
+                已勾選 {checkedCount} / {listed.length}
+              </span>
+            </p>
+            <div className="flex items-center gap-3 text-xs">
+              <button type="button" onClick={() => toggleAll(true)} className="text-blue-600 hover:underline">
+                全選
+              </button>
+              <button type="button" onClick={() => toggleAll(false)} className="text-blue-600 hover:underline">
+                全不選
+              </button>
+            </div>
+          </div>
+          {listed.length === 0 ? (
+            <p className="text-xs text-zinc-400">學校設定裡還沒有學校。</p>
+          ) : (
+            <ul className="max-h-64 overflow-y-auto rounded-lg border border-zinc-100 divide-y divide-zinc-100">
+              {listed.map((s) => (
+                <li key={s.id}>
+                  <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-zinc-50">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+                      checked={!disabled.has(s.id)}
+                      onChange={(e) => toggle(s.id, e.target.checked)}
+                    />
+                    <span className="min-w-0 text-xs">
+                      <span className="block font-medium text-zinc-700">
+                        {s.school} {s.department}
+                      </span>
+                      <span className="block truncate text-zinc-400">{dateHint(s)}</span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {isLoggedIn && data && (
         <div className="space-y-3">
           {!data.telegram && (
@@ -105,7 +210,7 @@ export default function ReminderSettings() {
           )}
           <p className="text-xs text-zinc-500">
             {data.updatedAt
-              ? `目前有 ${data.total} 間學校的報名日期還沒到（最後同步：${new Date(data.updatedAt).toLocaleString("zh-TW")}）`
+              ? `未來${HORIZON_LABEL}內有 ${data.total} 間學校會報名（最後同步：${new Date(data.updatedAt).toLocaleString("zh-TW")}）`
               : "尚未同步。開啟「研究所申請追蹤」頁面後約一分鐘內會自動同步。"}
           </p>
 

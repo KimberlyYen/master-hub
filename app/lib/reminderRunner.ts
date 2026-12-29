@@ -10,7 +10,7 @@ export async function syncSnapshot(
 ): Promise<Snapshot> {
   const snapshot: Snapshot = {
     userKey,
-    items: buildReminderItems(sanitizeInputs(rawInputs)),
+    items: buildReminderItems(sanitizeInputs(rawInputs), now),
     updatedAt: now.toISOString(),
   };
   await store.put(snapshot);
@@ -26,7 +26,7 @@ export type RunResult = {
 };
 
 /**
- * 檢查每位使用者的快照：只要有報名日期還沒到的學校，就發一則彙整訊息到 Telegram。
+ * 檢查每位使用者的快照：未來半年內有報名的學校，就發一則彙整訊息到 Telegram。
  * 每次執行都會重新彙整當下的狀況，沒有「已提醒」的記錄，所以每天都會收到。
  */
 export async function runReminders(deps: {

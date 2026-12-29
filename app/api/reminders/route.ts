@@ -40,9 +40,9 @@ export async function GET() {
       phase: e.phase,
       daysToStart: e.daysToStart,
       daysToEnd: e.daysToEnd,
-      start: e.item.start ? formatDue(e.item.start, false) : null,
-      end: e.item.end ? formatDue(e.item.end, !!e.item.endHasTime) : null,
-      reference: e.item.reference ?? null,
+      start: e.start ? formatDue(e.start, false) : null,
+      end: e.endKnown ? formatDue(e.end, !!e.item.endHasTime) : null,
+      estimated: e.estimated,
     }));
 
     return NextResponse.json({
