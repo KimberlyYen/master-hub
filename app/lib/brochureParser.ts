@@ -38,7 +38,7 @@ export type ParsedBrochure = {
 
 const DATE_RULES: { pattern: RegExp; key: keyof ParsedBrochure; label: string }[] = [
   { pattern: /簡章|公告招生|招生公告/, key: "brochureDate", label: "公告簡章" },
-  { pattern: /報名.{0,12}(截止|至|時間|開始|期間)|取得繳費帳號|報名專用碼|上網登錄報名/, key: "registrationDeadline", label: "報名截止" },
+  { pattern: /報名.{0,12}(截止|至|時間|開始|期間|日期|登錄)|取得繳費帳號|報名專用碼|上網登錄報名/, key: "registrationDeadline", label: "報名截止" },
   { pattern: /備審|繳交資料|上傳資料|審查資料.*截止|書面資料|掛號郵寄|自行送件/, key: "documentDeadline", label: "備審截止" },
   { pattern: /面試|口試|筆試/, key: "examDate", label: "考試／面試" },
   { pattern: /放榜|榜單|錄取公告|成績通知單/, key: "resultDate", label: "放榜日期" },
@@ -64,7 +64,11 @@ const DOC_KEYWORDS = [
 const DATE_TOKEN =
   /(?:民國\s*)?(\d{2,4})\s*(?:年|[\/.\-])\s*(\d{1,2})\s*(?:月|[\/.\-])\s*(\d{1,2})\s*日?/g;
 // 星期；OCR 常把「二」讀成 =、「四」讀成 1、「日」讀成 8，括號內也常夾空白
-const WEEKDAY = /[（(]\s*[一二三四五六日天=—\-_1-8iIl|]\s*[）)]/g;
+// 也認「(星期一)」「（週三）」這種寫法
+const WEEKDAY =
+  /[（(]\s*(?:(?:星期|週|周|禮拜)[一二三四五六日天]|[一二三四五六日天=—\-_1-8iIl|])\s*[）)]/g;
+// 「上午 9 時」「下午 11 時 59 分」→「上午9:00」「下午11:59」
+const CN_CLOCK = /(上午|中午|下午|晚上)?\s*(\d{1,2})\s*時(?:\s*(\d{1,2})\s*分)?/g;
 // 兩個日期之間可夾時間：「115.11.25 12:00～116.12.16」
 const RANGE_JOIN = /^\s*(?:(?:上午|中午|下午|晚上)?\s*\d{1,2}[:：]\d{2})?\s*[–—\-~～至到起]+\s*$/;
 const TIME_AFTER = /^\s*((?:上午|中午|下午|晚上)?\s*\d{1,2}[:：]\d{2})/;
@@ -102,7 +106,11 @@ function findDates(str: string): DateHit[] {
 /** 區間優先，沒有區間取該行最後一個日期；有時間（中午12:00）就接在後面。 */
 export function extractDateText(raw: string): string | null {
   // 用空白取代，避免「5（五）12:00」黏成「512:00」
-  const str = raw.replace(WEEKDAY, " ");
+  const str = raw
+    .replace(WEEKDAY, " ")
+    .replace(CN_CLOCK, (_, period: string | undefined, h: string, m: string | undefined) =>
+      `${period ?? ""}${h}:${(m ?? "0").padStart(2, "0")}`
+    );
   const hits = findDates(str);
   if (!hits.length) return null;
 
@@ -540,6 +548,7 @@ export type BrochureFormPatch = {
   applicationFee?: string;
   classSchedule?: string;
   brochureDate?: string;
+  registrationStart?: string;
   registrationDeadline?: string;
   documentDeadline?: string;
   examDate?: string;
@@ -549,6 +558,17 @@ export type BrochureFormPatch = {
   scoring?: { label: string; percentage: string }[];
   requiredDocuments?: { label: string; required: boolean }[];
 };
+
+/** 「114/12/22–115/1/19 中午12:00」拆成開始日與截止；沒有區間時只有截止。 */
+export function splitRegistrationRange(text: string | undefined): {
+  start?: string;
+  deadline?: string;
+} {
+  if (!text) return {};
+  const i = text.indexOf("–");
+  if (i < 0) return { deadline: text };
+  return { start: text.slice(0, i).trim() || undefined, deadline: text.slice(i + 1).trim() || undefined };
+}
 
 export function parsedToFormPatch(parsed: ParsedBrochure): BrochureFormPatch {
   return {
@@ -561,7 +581,8 @@ export function parsedToFormPatch(parsed: ParsedBrochure): BrochureFormPatch {
     applicationFee: parsed.applicationFee,
     classSchedule: parsed.classSchedule,
     brochureDate: parsed.brochureDate,
-    registrationDeadline: parsed.registrationDeadline,
+    registrationStart: splitRegistrationRange(parsed.registrationDeadline).start,
+    registrationDeadline: splitRegistrationRange(parsed.registrationDeadline).deadline,
     documentDeadline: parsed.documentDeadline,
     examDate: parsed.examDate,
     resultDate: parsed.resultDate,

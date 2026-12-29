@@ -9,6 +9,7 @@ import { useAttachments, type Attachment } from "../lib/attachmentStore";
 import PendingUpdates from "../components/PendingUpdates";
 import { usePreferences, getSchoolRank } from "../lib/preferenceStore";
 import { useUserStorage } from "../components/UserStorageProvider";
+import { extractDateText } from "../lib/brochureParser";
 import {
   ALL_STATUSES,
   STATUS_COLORS,
@@ -302,6 +303,12 @@ function DocChecklist({
 
 // ── Date compare row ─────────────────────────────────────────────────────────
 
+// 去年的報名日期若寫成「114/12/22–115/1/19」，開始日就是前半段
+function rangeStart(text?: string): string | undefined {
+  const normalized = text ? extractDateText(text) : null;
+  return normalized?.includes("–") ? normalized.split("–")[0] : undefined;
+}
+
 function DateCompareRow({
   label,
   current,
@@ -441,6 +448,11 @@ function ApplicationCard({
             label="公告簡章"
             current={school.brochureDate}
             ref115={school.ref115?.brochureDate}
+          />
+          <DateCompareRow
+            label="報名開始"
+            current={school.registrationStart}
+            ref115={rangeStart(school.ref115?.registrationDeadline)}
           />
           <DateCompareRow
             label="報名截止"

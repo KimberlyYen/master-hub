@@ -42,6 +42,7 @@ export type School = {
   applicationFee?: number;
   // 116學年度（當前週期，待公告）
   brochureDate?: string;
+  registrationStart?: string;
   registrationDeadline?: string;
   documentDeadline?: string;
   examDate?: string;

@@ -5,6 +5,8 @@ import {
   mergeOcrTexts,
   parseBrochureText,
   patchForDepartment,
+  parsedToFormPatch,
+  splitRegistrationRange,
 } from "./brochureParser";
 
 describe("parseBrochureText", () => {
@@ -247,7 +249,9 @@ describe("每個系所有自己的區塊", () => {
       { label: "審查", percentage: "30" },
       { label: "面試", percentage: "70" },
     ]);
-    expect(patch.registrationDeadline).toBe("115/11/25–115/12/16 17:00");
+    // 匯入時報名期間拆成「報名開始」與「報名截止」兩個欄位
+    expect(patch.registrationStart).toBe("115/11/25");
+    expect(patch.registrationDeadline).toBe("115/12/16 17:00");
     expect(patch.examDate).toBe("116/3/8–116/3/14");
   });
 
@@ -391,6 +395,53 @@ describe("備審文件清單", () => {
       "學歷證明",
       "工作年資證明",
     ]);
+  });
+});
+
+describe("中文寫法的報名期間（雲科大網路報名登錄）", () => {
+  it.each([
+    [
+      "115 年 3 月 23 日(星期一)上午 9 時起至 115 年 4 月 15 日(星期三)下午 11 時 59 分止",
+      "115/3/23–115/4/15 下午11:59",
+    ],
+    ["115 年 3 月 23 日(星期一)上午 9 時起至 115 年 4 月 15 日(星期三)中午 12 時止", "115/3/23–115/4/15 中午12:00"],
+    ["115年3月23日（週一）上午9時30分 至 115年4月15日（週三）下午5時", "115/3/23–115/4/15 下午5:00"],
+    ["115 年 4 月 15 日(星期三)下午 11 時 59 分止", "115/4/15 下午11:59"],
+  ])("%s", (input, expected) => {
+    expect(extractDateText(input)).toBe(expected);
+  });
+
+  it("「報名時間」裡的「時」不會被當成時刻", () => {
+    expect(extractDateText("報名時間 115/1/19")).toBe("115/1/19");
+  });
+});
+
+describe("報名開始與報名截止拆成兩個欄位", () => {
+  it.each([
+    ["114/12/22–115/1/19 中午12:00", "114/12/22", "115/1/19 中午12:00"],
+    ["115/3/23–115/4/15 下午11:59", "115/3/23", "115/4/15 下午11:59"],
+    ["115/1/19", undefined, "115/1/19"],
+    [undefined, undefined, undefined],
+  ])("%s", (text, start, deadline) => {
+    expect(splitRegistrationRange(text)).toEqual({ start, deadline });
+  });
+
+  it("匯入雲科大寫法的報名期間：開始與截止各填一格", () => {
+    const parsed = parseBrochureText(
+      "網路報名登錄日期 115 年 3 月 23 日(星期一)上午 9 時起至 115 年 4 月 15 日(星期三)下午 11 時 59 分止"
+    );
+
+    const patch = parsedToFormPatch(parsed);
+
+    expect(patch.registrationStart).toBe("115/3/23");
+    expect(patch.registrationDeadline).toBe("115/4/15 下午11:59");
+  });
+
+  it("只有一個日期時，只填報名截止", () => {
+    const patch = parsedToFormPatch(parseBrochureText("網路報名截止 115/1/19"));
+
+    expect(patch.registrationStart).toBeUndefined();
+    expect(patch.registrationDeadline).toBe("115/1/19");
   });
 });
 

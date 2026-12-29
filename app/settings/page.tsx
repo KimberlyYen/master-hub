@@ -21,6 +21,7 @@ type FormState = {
   workExpRequired: string;
   classSchedule: string;
   applicationFee: string;
+  registrationStart: string;
   brochureDate: string;
   registrationDeadline: string;
   documentDeadline: string;
@@ -47,6 +48,7 @@ const emptyForm: FormState = {
   workExpRequired: "1年以上",
   classSchedule: "",
   applicationFee: "",
+  registrationStart: "",
   brochureDate: "待公告",
   registrationDeadline: "待公告",
   documentDeadline: "待公告",
@@ -80,6 +82,7 @@ function schoolToForm(s: School): FormState {
     workExpRequired: s.workExpRequired,
     classSchedule: s.classSchedule ?? "",
     applicationFee: s.applicationFee != null ? String(s.applicationFee) : "",
+    registrationStart: s.registrationStart ?? "",
     brochureDate: s.brochureDate ?? "",
     registrationDeadline: s.registrationDeadline ?? "",
     documentDeadline: s.documentDeadline ?? "",
@@ -110,6 +113,7 @@ function formToSchool(f: FormState): Omit<School, "id"> {
     workExpRequired: f.workExpRequired.trim(),
     classSchedule: f.classSchedule.trim() || undefined,
     applicationFee: f.applicationFee.trim() ? Number(f.applicationFee) : undefined,
+    registrationStart: f.registrationStart.trim() || undefined,
     brochureDate: f.brochureDate.trim() || undefined,
     registrationDeadline: f.registrationDeadline.trim() || undefined,
     documentDeadline: f.documentDeadline.trim() || undefined,
@@ -143,6 +147,7 @@ function applyBrochurePatch(form: FormState, patch: BrochureFormPatch): FormStat
     ...(patch.applicationFee ? { applicationFee: patch.applicationFee } : {}),
     ...(patch.classSchedule ? { classSchedule: patch.classSchedule } : {}),
     ...(patch.brochureDate ? { brochureDate: patch.brochureDate } : {}),
+    ...(patch.registrationStart ? { registrationStart: patch.registrationStart } : {}),
     ...(patch.registrationDeadline ? { registrationDeadline: patch.registrationDeadline } : {}),
     ...(patch.documentDeadline ? { documentDeadline: patch.documentDeadline } : {}),
     ...(patch.examDate ? { examDate: patch.examDate } : {}),
@@ -281,6 +286,14 @@ function SchoolForm({
               value={form.applicationFee}
               onChange={(e) => set("applicationFee", e.target.value)}
               placeholder="例：2500"
+            />
+          </Field>
+          <Field label="報名開始">
+            <input
+              className={inputCls}
+              value={form.registrationStart}
+              onChange={(e) => set("registrationStart", e.target.value)}
+              placeholder="例：115/3/23（待公告可留空）"
             />
           </Field>
           <Field label="上課時間">
