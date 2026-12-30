@@ -288,14 +288,6 @@ function SchoolForm({
               placeholder="例：2500"
             />
           </Field>
-          <Field label="報名開始">
-            <input
-              className={inputCls}
-              value={form.registrationStart}
-              onChange={(e) => set("registrationStart", e.target.value)}
-              placeholder="例：115/3/23（待公告可留空）"
-            />
-          </Field>
           <Field label="上課時間">
             <input
               className={inputCls}
@@ -323,6 +315,7 @@ function SchoolForm({
           {(
             [
               ["brochureDate", "公告簡章"],
+              ["registrationStart", "報名開始"],
               ["registrationDeadline", "報名截止"],
               ["documentDeadline", "備審截止"],
               ["examDate", "考試／面試日期"],
