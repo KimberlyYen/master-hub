@@ -1,9 +1,3 @@
 {
-  "installCommand": "npm install --legacy-peer-deps",
-  "crons": [
-    {
-      "path": "/api/reminders/cron",
-      "schedule": "0 1 * * *"
-    }
-  ]
+  "installCommand": "npm install --legacy-peer-deps"
 }

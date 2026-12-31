@@ -137,7 +137,7 @@ CRON_SECRET=
 
 要提醒哪幾間學校，可以在「追蹤設定」的「報名日期提醒」卡片勾選：預設全部勾選，新增的學校也預設會提醒；取消勾選的學校不會同步到伺服器，自然不會被提醒。勾選狀態存在這個瀏覽器，勾選後立刻生效。
 
-運作方式：登入後，瀏覽器每分鐘把「報名日期與申請狀態」同步到伺服器；`vercel.json` 設定的排程每天呼叫 `/api/reminders/cron` 彙整並發送。同步發生在你開啟網頁的時候，所以若很久沒開網頁就先改了狀態（例如已經報名），彙整訊息仍會用上次同步的狀態。**只有 Google 登入的帳號會同步與提醒，訪客資料只存在本機、不提醒。**
+運作方式：登入後，瀏覽器每分鐘把「報名日期與申請狀態」同步到伺服器；GitHub Actions 的排程（`.github/workflows/reminder-cron.yml`）每天 09:00（台灣時間）呼叫 `/api/reminders/cron` 彙整並發送。同步發生在你開啟網頁的時候，所以若很久沒開網頁就先改了狀態（例如已經報名），彙整訊息仍會用上次同步的狀態。**只有 Google 登入的帳號會同步與提醒，訪客資料只存在本機、不提醒。**
 
 線上（Vercel）需要：
 
@@ -157,7 +157,7 @@ alter table reminder_snapshots enable row level security;
 
 本機開發不需要 Supabase，資料會存在 `data/reminders.json`。想先看會發什麼而不真的發送：`GET /api/reminders/cron?dryRun=1`（需帶 `Authorization: Bearer <CRON_SECRET>`）；也可以在「追蹤設定」頁按「立即傳送一次」。
 
-Vercel Hobby 方案的排程每天最多執行一次，且執行時間可能有數十分鐘的誤差，這個功能已按每天一次設計。
+排程改由 GitHub Actions 觸發，因為 Vercel Hobby 的 cron 只保證在指定的那一小時內執行。到 GitHub repo → Settings → Secrets and variables → Actions 新增兩個 secret：`REMINDER_APP_URL`（線上網址，例如 `https://xxx.vercel.app`）與 `CRON_SECRET`（與 Vercel 的值相同）。GitHub 的排程在尖峰時段仍可能延遲數分鐘；可在 Actions 頁籤按「Run workflow」手動測試。
 
 ### Google OAuth 設定
 
