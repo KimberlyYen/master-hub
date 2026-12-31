@@ -3,6 +3,7 @@ import {
   buildDigest,
   buildReminderItems,
   buildReminderMessage,
+  buildResultDigest,
   daysUntil,
   formatDue,
   parseRegistrationWindow,
@@ -491,5 +492,48 @@ describe("訊息版面：每個項目四行", () => {
     const msg = buildReminderMessage(buildDigest([item({ start: "2026-01-01T00:00:00+08:00" })], NOW));
 
     expect(msg).not.toContain("　");
+  });
+});
+
+describe("放榜時間", () => {
+  const base = { id: "r", title: "R 大學", website: undefined };
+
+  it("報名階段的學校：放榜日附在項目底下", () => {
+    const items = buildReminderItems(
+      [{ ...base, registrationDeadline: "115/2/20", resultDate: "115/4/20 下午5:00", status: "報名中" }],
+      NOW
+    );
+    const msg = buildReminderMessage(buildDigest(items, NOW));
+    expect(msg).toContain("放榜 115/4/20（一） 17:00");
+  });
+
+  it("已報名等放榜的學校：列在「等放榜」，沒有放榜日的不列", () => {
+    const items = buildReminderItems(
+      [
+        { ...base, id: "a", title: "A", resultDate: "115/1/20", status: "已報名" },
+        { ...base, id: "b", title: "B", status: "審查中" },
+        { ...base, id: "c", title: "C", resultDate: "115/1/5", status: "放榜等待" },
+        { ...base, id: "d", title: "D", resultDate: "115/1/20", status: "錄取" },
+      ],
+      NOW
+    );
+    const waiting = buildResultDigest(items, NOW);
+    expect(waiting.map((w) => w.item.id)).toEqual(["a"]);
+    expect(waiting[0].days).toBe(8);
+
+    const msg = buildReminderMessage([], undefined, waiting);
+    expect(msg).toContain("放榜提醒");
+    expect(msg).toContain("8 天後放榜");
+    expect(msg).toContain("放榜 115/1/20（二）");
+  });
+
+  it("放榜日超過半年的不列", () => {
+    const items = buildReminderItems([{ ...base, resultDate: "116/6/1", status: "已報名" }], NOW);
+    expect(buildResultDigest(items, NOW)).toEqual([]);
+  });
+
+  it("sanitizeInputs 保留並限制 resultDate 長度", () => {
+    const [i] = sanitizeInputs([{ id: "a", title: "A", resultDate: "1".repeat(500) }]);
+    expect(i.resultDate).toHaveLength(120);
   });
 });

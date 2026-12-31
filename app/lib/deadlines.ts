@@ -15,6 +15,8 @@ export type ReminderInput = {
   registrationDeadline?: string;
   /** 去年（參考年度）的報名日期原文，今年還沒公告時拿來提示 */
   reference?: string;
+  /** 學校設定裡的「放榜日期」欄位原文，例如「115/4/20 下午5:00」 */
+  resultDate?: string;
   status?: string;
 };
 
@@ -30,6 +32,9 @@ export type ReminderItem = {
   endHasTime?: boolean;
   /** 日期來源：今年的欄位，或去年的參考日期 */
   source: "current" | "reference";
+  /** 放榜時間（台灣時間 ISO）；欄位沒填或讀不出日期時沒有 */
+  result?: string;
+  resultHasTime?: boolean;
 };
 
 export type Phase = "notStarted" | "open";
@@ -47,6 +52,9 @@ export type DigestEntry = {
   daysToEnd: number;
   /** 依去年日期推算的，不是正式公告 */
   estimated: boolean;
+  /** 放榜時間（已跟著報名期間推算到同一年）；沒填時沒有 */
+  result?: string;
+  resultHasTime?: boolean;
 };
 
 /** 只提醒未來這麼多天內會發生的報名 */
@@ -56,6 +64,8 @@ export const HORIZON_LABEL = "半年";
 
 // 只有還沒報名的學校才需要提醒
 const REMIND_STATUSES = new Set(["未開始", "報名中"]);
+// 已經報名、在等放榜的學校：只提醒放榜時間
+const RESULT_STATUSES = new Set(["已報名", "審查中", "待面試", "已面試", "放榜等待"]);
 
 const TW_OFFSET_MS = 8 * 3600 * 1000;
 const DEFAULT_END_HOUR = 23;
@@ -189,9 +199,17 @@ export function buildReminderItems(inputs: ReminderInput[], now: Date = new Date
   const items: ReminderItem[] = [];
   for (const input of inputs) {
     const status = input.status ?? "未開始";
+    const result = parseRegistrationWindow(input.resultDate, now)?.end;
+    const resultFields = result ? { result: result.iso, resultHasTime: result.hasTime } : {};
+    const base = { id: input.id, title: input.title, website: input.website, status, ...resultFields };
+
+    if (RESULT_STATUSES.has(status)) {
+      // 沒有放榜日期就沒有東西可提醒
+      if (result) items.push({ ...base, source: "current" });
+      continue;
+    }
     if (!REMIND_STATUSES.has(status)) continue;
 
-    const base = { id: input.id, title: input.title, website: input.website, status };
     const deadline = parseRegistrationWindow(input.registrationDeadline, now);
     const ownStart = parseStartDate(input.registrationStart, now);
 
@@ -274,11 +292,32 @@ export function buildDigest(items: ReminderItem[], now: Date): DigestEntry[] {
       daysToStart: notStarted ? daysToStart : undefined,
       daysToEnd: daysUntil(end, now),
       estimated: item.source === "reference" || years > 0,
+      result: item.result ? shiftYears(item.result, years) : undefined,
+      resultHasTime: item.resultHasTime,
     });
   }
 
   const next = (e: DigestEntry) => new Date(e.phase === "notStarted" ? e.start! : e.end).getTime();
   return entries.sort((a, b) => next(a) - next(b));
+}
+
+export type ResultEntry = {
+  item: ReminderItem;
+  result: string;
+  hasTime: boolean;
+  days: number;
+};
+
+/** 已報名、在等放榜的學校：放榜日在未來 HORIZON_DAYS 天內（含今天）的，由近到遠。 */
+export function buildResultDigest(items: ReminderItem[], now: Date): ResultEntry[] {
+  const entries: ResultEntry[] = [];
+  for (const item of items) {
+    if (!RESULT_STATUSES.has(item.status) || !item.result) continue;
+    const days = daysUntil(item.result, now);
+    if (days < 0 || days > HORIZON_DAYS) continue;
+    entries.push({ item, result: item.result, hasTime: !!item.resultHasTime, days });
+  }
+  return entries.sort((a, b) => a.result.localeCompare(b.result));
 }
 
 // ── Telegram 訊息 ────────────────────────────────────────────────────────────
@@ -316,19 +355,37 @@ function safeUrl(url: string | undefined): string | null {
   return url && /^https?:\/\//i.test(url) ? url : null;
 }
 
-export function buildReminderMessage(entries: DigestEntry[], label?: string): string {
+export function buildReminderMessage(
+  entries: DigestEntry[],
+  label?: string,
+  results: ResultEntry[] = []
+): string {
+  const who = label ? `　${esc(label)}` : "";
   const lines = [
-    `⏰ <b>報名日期提醒</b>（未來${HORIZON_LABEL}內 ${entries.length} 間）${label ? `　${esc(label)}` : ""}`,
+    entries.length
+      ? `⏰ <b>報名日期提醒</b>（未來${HORIZON_LABEL}內 ${entries.length} 間）${who}`
+      : `📣 <b>放榜提醒</b>（未來${HORIZON_LABEL}內 ${results.length} 間）${who}`,
     "",
   ];
   for (const e of entries) {
     const url = safeUrl(e.item.website);
     const title = esc(e.item.title);
-    // 每個項目四行：狀態、學校、開始、截止（沒有開始日就少一行）
+    // 每個項目：狀態、學校、開始、截止、放榜（沒有的就少一行）
     lines.push(headline(e));
     lines.push(url ? `<a href="${esc(url)}">${title}</a>` : title);
     if (e.start) lines.push(`開始 ${formatDue(e.start, false)}`);
     lines.push(e.endKnown ? `截止 ${formatDue(e.end, !!e.item.endHasTime)}` : "截止日待公告");
+    if (e.result) lines.push(`放榜 ${formatDue(e.result, !!e.resultHasTime)}`);
+  }
+  if (results.length) {
+    if (entries.length) lines.push("", `📣 <b>等放榜</b>（${results.length} 間）`, "");
+    for (const r of results) {
+      const url = safeUrl(r.item.website);
+      const title = esc(r.item.title);
+      lines.push(`📣 ${countdown(r.days, "放榜")}`);
+      lines.push(url ? `<a href="${esc(url)}">${title}</a>` : title);
+      lines.push(`放榜 ${formatDue(r.result, r.hasTime)}`);
+    }
   }
   if (entries.some((e) => e.estimated)) {
     lines.push("", "※ 標「預估」的是依去年的報名日期推算，今年的正式日期請留意公告。");
@@ -361,6 +418,7 @@ export function sanitizeInputs(raw: unknown): ReminderInput[] {
       registrationStart: text(e.registrationStart, 120),
       registrationDeadline: text(e.registrationDeadline, 120),
       reference: text(e.reference, 120),
+      resultDate: text(e.resultDate, 120),
       status: text(e.status, 20),
     });
   }

@@ -34,6 +34,7 @@ function collect() {
       website: s.website,
       registrationStart: s.registrationStart,
       registrationDeadline: s.registrationDeadline,
+      resultDate: s.resultDate,
       // 今年還沒公告日期時，提醒訊息會附上去年的日期
       reference: s.ref115?.registrationDeadline,
       status: state[s.id]?.status ?? "未開始",
